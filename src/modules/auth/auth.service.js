@@ -2,6 +2,8 @@ import { decode } from "jsonwebtoken"
 import ApiError from "../../common/utils/api_error.js"
 import { generateAccessToken, generateRefreshToken, generateResetToken, verifyRefreshToken } from "../../common/utils/jsw.utils.js"
 import User from "./auth.model.js"
+import { sendVerificationEmail } from "../../common/config/email.js"
+import { hash } from "bcryptjs"
 
 const hashToken = (token) => crypto.createHash("sha256").update(rawToken).digest("hex")
 
@@ -22,6 +24,11 @@ const register = async ({name, email, password, role}) => {
     })
 
     // TODO: send an email to user with token: rawToken
+    try {
+        await sendVerificationEmail(email, token)
+    } catch (error) {
+        console.error(error)
+    }
 
     const userObj = user.Object()
     delete userObj.password
@@ -39,6 +46,8 @@ const login = async ({email, password}) => {
     if(!user) throw ApiError.unauthorized("Invalid Email or Password")
 
     // Somehow I will check password
+    const isMatch = await user.comparePassword(password)
+    if(!isMatch) throw ApiError.unauthorized("Invalid email or password")
 
     if(!user.isVerified) {
         throw ApiError.forbidden("Please verify your email before login")
@@ -103,4 +112,21 @@ const forgotPassword = async (email) => {
     // TODO: mail bhejna nai aata
 }
 
-export {register}
+const verifyEmail = async(token) => {
+    const hashedToken = hashToken(token);
+    const user = User.findOne({verificationToken: hashedToken}).select("+verificationToken")
+
+    //If user not found
+    user.isVerified = true
+    user.verificationToken = undefined
+    await user.save()
+    return user;
+}
+
+const getMe = async(userId) => {
+    const user = await User.findById(userId)
+    if(!user) throw ApiError.notfound("User not found");
+    return user;
+}
+
+export {register, login, refresh, forgotPassword, logout, getMe, verifyEmail}

@@ -1,4 +1,5 @@
 import { required } from "joi";
+import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 
 const userSchema = new mongoose.Schema({
@@ -36,5 +37,15 @@ const userSchema = new mongoose.Schema({
     resetPasswordtoken: {type: String, select: false},
     resetpasswordExpires: {type: Date, select: false}
 }, {timestamps: true})
+
+userSchema.pre('save', async function(next){
+    if(!this.isModified("password")) return next()
+    this.password = await bcrypt.hash(this.password, 12);
+    next();
+});
+
+userSchema.methods.comparePasswords = async function(clearTextPassword){
+    return bcrypt.compare(clearTextPassword, this.password)
+}
 
 export default mongoose.model("User", userSchema)
